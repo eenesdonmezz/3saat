@@ -10,6 +10,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { webcrypto as crypto } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
 const get = (k) => {
@@ -47,7 +48,9 @@ const sql =
   `VALUES (${q(crypto.randomUUID())}, ${q(email)}, ${q(hash)}, 'admin', 'active', '', ${q(name)}, '', 'Sistem Yöneticisi', ${now}, ${now}) ` +
   `ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash, role = 'admin', status = 'active';`;
 
-const r = spawnSync("npx", ["wrangler", "d1", "execute", db, local ? "--local" : "--remote", "--command", sql], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
+// npx yerine wrangler doğrudan Node ile çalıştırılır (Windows'ta npx.cmd spawnSync ile açılamaz)
+const wranglerBin = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
+const r = spawnSync(process.execPath, [wranglerBin, "d1", "execute", db, local ? "--local" : "--remote", "--command", sql], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
 if (r.status !== 0) {
   console.error("Veritabanına yazılamadı.");
   process.exit(r.status ?? 1);
