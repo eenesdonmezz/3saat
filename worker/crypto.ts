@@ -36,18 +36,6 @@ export function randomSixDigits(): string {
   return String(buf[0] % 1_000_000).padStart(6, "0");
 }
 
-/** Okunması kolay geçici şifre (birbirine benzeyen karakterler yok) */
-export function tempPassword(len = 10): string {
-  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const out: string[] = [];
-  const buf = new Uint8Array(1);
-  while (out.length < len) {
-    crypto.getRandomValues(buf);
-    if (buf[0] < 256 - (256 % chars.length)) out.push(chars[buf[0] % chars.length]);
-  }
-  return out.join("");
-}
-
 async function pbkdf2(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);

@@ -5,7 +5,7 @@ import { ErrorBox, Header, Spinner } from "../components/ui";
 import { ProfileFields, emptyProfile } from "../components/ProfileFields";
 import { ApiError, backend } from "../lib/backend";
 import { useAuth } from "../lib/auth";
-import { isAllowedEmail } from "../lib/config";
+import { PASSWORD_RULES_TEXT, anyEmailAllowed, isAllowedEmail, passwordProblem } from "../lib/config";
 import type { AcademicProfile } from "../lib/types";
 
 function Shell({ children, wide }: { children: ReactNode; wide?: boolean }) {
@@ -88,7 +88,7 @@ export function Login() {
         }}
       >
         <label className="label" htmlFor="email">E-posta</label>
-        <input id="email" type="email" required className="input mb-4" placeholder={`ad.soyad@${domain}`} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        <input id="email" type="email" required className="input mb-4" placeholder={anyEmailAllowed(domain) ? "ornek@eposta.com" : `ad.soyad@${domain}`} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         <div className="flex justify-between">
           <label className="label" htmlFor="pw">Şifre</label>
           <Link to="/sifremi-unuttum" className="text-xs text-zinc-500 underline underline-offset-2">Şifremi unuttum</Link>
@@ -119,7 +119,7 @@ export function Register() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
-  const weak = password.length > 0 && password.length < 8;
+  const weak = password.length > 0 ? passwordProblem(password) : null;
   const mismatch = password2.length > 0 && password !== password2;
   const wrongDomain = profile.email.includes("@") && profile.email.includes(".") && !isAllowedEmail(profile.email, domain);
 
@@ -136,7 +136,7 @@ export function Register() {
   return (
     <Shell wide>
       <h1 className="text-xl font-semibold">Akademisyen Kaydı</h1>
-      <p className="mb-8 mt-1 text-sm text-zinc-500">Kurumsal e-postanızla hesap oluşturun. Hesabınız yönetici onayından sonra açılır.</p>
+      <p className="mb-8 mt-1 text-sm text-zinc-500">{anyEmailAllowed(domain) ? "E-postanızla" : "Kurumsal e-postanızla"} hesap oluşturun. Hesabınız yönetici onayından sonra açılır.</p>
       {error && <ErrorBox>{error}</ErrorBox>}
       <form
         onSubmit={async (e) => {
@@ -158,7 +158,7 @@ export function Register() {
           value={profile}
           onChange={setProfile}
           domainHint
-          emailError={wrongDomain ? `Bu adresle kayıt olunamaz. Lütfen @${domain} uzantılı e-postanızı kullanın.` : null}
+          emailError={wrongDomain ? (anyEmailAllowed(domain) ? "Geçerli bir e-posta girin." : `Bu adresle kayıt olunamaz. Lütfen @${domain} uzantılı e-postanızı kullanın.`) : null}
         />
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>
@@ -170,7 +170,7 @@ export function Register() {
             <input id="pw2" type="password" required className={`input ${mismatch ? "border-red-500" : ""}`} value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" />
           </div>
         </div>
-        {weak && <p className="mt-1.5 text-xs text-red-600">Şifre en az 8 karakter olmalı.</p>}
+        {weak ? <p className="mt-1.5 text-xs text-red-600">{weak}</p> : <p className="mt-1.5 text-xs text-zinc-400">{PASSWORD_RULES_TEXT}</p>}
         {mismatch && <p className="mt-1.5 text-xs text-red-600">Şifreler eşleşmiyor.</p>}
         <button className="btn-primary mt-6 w-full py-2.5" disabled={loading}>{loading && <Spinner light />}Hesap oluştur</button>
       </form>

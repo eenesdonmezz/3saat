@@ -3,7 +3,7 @@
  * GitHub Pages'teki tanıtım sürümü bununla çalışır. Gerçek API ile aynı
  * davranışı taklit eder (onay bekleyen kayıt, hız sınırı, 3 saat kuralı...).
  */
-import { ACADEMIC_TITLES, CODE_ATTEMPT_WINDOW_MS, CODE_MAX_FAILED, MAX_FILE_BYTES, SHARE_DURATION_MS, isAllowedEmail } from "../../../shared/constants";
+import { ACADEMIC_TITLES, CODE_ATTEMPT_WINDOW_MS, CODE_MAX_FAILED, MAX_FILE_BYTES, SHARE_DURATION_MS, generatePassword, isAllowedEmail, passwordProblem } from "../../../shared/constants";
 import type { AcademicProfile } from "../types";
 import { ApiError, type AccountStatus, type AcademicRow, type Backend, type FileItem, type Me, startDownload } from "./types";
 
@@ -127,7 +127,8 @@ function validate(p: AcademicProfile, password: string) {
   if (p.name.trim().length < 3) throw new ApiError("invalid", "Ad Soyad en az 3 karakter olmalı.");
   if (p.faculty.trim().length < 2) throw new ApiError("invalid", "Fakülte / yüksekokul gerekli.");
   if (p.department.trim().length < 2) throw new ApiError("invalid", "Bölüm gerekli.");
-  if (password.length < 8) throw new ApiError("invalid", "Şifre en az 8 karakter olmalı.");
+  const problem = passwordProblem(password);
+  if (problem) throw new ApiError("invalid", problem);
   if (db.users.some((u) => u.email === p.email.trim().toLowerCase())) throw new ApiError("exists", "Bu e-posta ile zaten bir hesap var.");
 }
 function addUser(p: AcademicProfile, password: string, status: AccountStatus) {
@@ -196,7 +197,8 @@ export const demoBackend: Backend = {
     await wait();
     const u = sessionUser();
     if (currentPassword !== u.password) throw new ApiError("invalid", "Mevcut şifreniz hatalı.");
-    if (newPassword.length < 8) throw new ApiError("invalid", "Yeni şifre en az 8 karakter olmalı.");
+    const problem = passwordProblem(newPassword);
+    if (problem) throw new ApiError("invalid", problem);
     u.password = newPassword;
     save();
   },
@@ -320,9 +322,7 @@ export const demoBackend: Backend = {
       requireAdmin();
       const u = db.users.find((x) => x.id === id);
       if (!u) throw new ApiError("not_found", "Akademisyen bulunamadı.");
-      const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      const buf = crypto.getRandomValues(new Uint8Array(10));
-      u.password = Array.from(buf, (b) => chars[b % chars.length]).join("");
+      u.password = generatePassword();
       save();
       return u.password;
     },

@@ -26,9 +26,13 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || name.length < 2) {
   process.exit(1);
 }
 
-const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const pwBytes = crypto.getRandomValues(new Uint8Array(14));
-const password = Array.from(pwBytes, (b) => chars[b % chars.length]).join("");
+// Büyük/küçük harf, rakam ve sembol içeren geçici şifre (shared/constants.ts kurallarına uyar)
+const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!?*-+#";
+let password;
+do {
+  const pwBytes = crypto.getRandomValues(new Uint8Array(14));
+  password = Array.from(pwBytes, (b) => chars[b % chars.length]).join("");
+} while (!(/[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[!?*\-+#]/.test(password)));
 
 const salt = crypto.getRandomValues(new Uint8Array(16));
 const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);

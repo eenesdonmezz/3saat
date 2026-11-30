@@ -1,5 +1,5 @@
 /** Kurum ayarları. Kurum e-posta alan adı sunucudan gelir (useAuth().domain). */
-export { ACADEMIC_TITLES, type AcademicTitle, isAllowedEmail } from "../../shared/constants";
+export { ACADEMIC_TITLES, type AcademicTitle, isAllowedEmail, anyEmailAllowed, passwordProblem, generatePassword, PASSWORD_RULES_TEXT } from "../../shared/constants";
 
 /** Fakülte alanında öneri olarak gösterilir; listede olmayan da yazılabilir. */
 export const FACULTY_SUGGESTIONS = [

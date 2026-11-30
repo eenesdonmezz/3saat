@@ -35,8 +35,9 @@
   "triggers": { "crons": ["17 3 * * *"] },
 
   "vars": {
-    // Sadece bu alan adıyla biten e-postalar kendi kendine kayıt olabilir
-    "ALLOWED_EMAIL_DOMAIN": "universite.edu.tr",
+    // Sadece bu alan adıyla biten e-postalar kendi kendine kayıt olabilir.
+    // "*" (ya da boş) = her e-posta adresi kabul edilir. Örn. kuruma özel: "universite.edu.tr"
+    "ALLOWED_EMAIL_DOMAIN": "*",
     // R2 kovasının adı (yukarıdaki bucket_name ile aynı)
     "R2_BUCKET_NAME": "3saat-dosyalar",
     // Arşivdeki dosyaların otomatik silinmesi (gün). 0 = kapalı

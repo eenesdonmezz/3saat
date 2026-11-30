@@ -9,6 +9,7 @@ import { backend, type FileItem, type Me } from "../lib/backend";
 import { useAuth } from "../lib/auth";
 import { MAX_FILE_BYTES, SHARE_DURATION_MS, formatBytes, formatCode, formatDate, formatRemaining, formatTime } from "../lib/format";
 import { displayName, type AcademicProfile } from "../lib/types";
+import { PASSWORD_RULES_TEXT, passwordProblem } from "../lib/config";
 import { ProfileFields } from "../components/ProfileFields";
 
 interface UploadItem { key: string; name: string; pct: number; status: "uploading" | "done" | "error"; error?: string }
@@ -311,7 +312,11 @@ export function AccountModal({ user, onClose }: { user: Me; onClose: () => void 
               setSaving(true);
               try {
                 if (!isAdmin) await backend.updateProfile(p);
-                if (pw || current) await backend.changePassword(current, pw);
+                if (pw || current) {
+                  const problem = passwordProblem(pw);
+                  if (problem) throw new Error(problem);
+                  await backend.changePassword(current, pw);
+                }
                 await refresh();
                 toast("Bilgileriniz kaydedildi");
                 onClose();
@@ -334,7 +339,7 @@ export function AccountModal({ user, onClose }: { user: Me; onClose: () => void 
         <input type="password" className="input text-zinc-900" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
         <label className="label mt-3">Yeni şifre</label>
         <input type="password" className="input text-zinc-900" placeholder="En az 8 karakter" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
-        <p className="mt-2 text-xs text-zinc-400">Şifrenizi değiştirmek istemiyorsanız bu alanları boş bırakın.</p>
+        <p className="mt-2 text-xs text-zinc-400">{PASSWORD_RULES_TEXT} Şifrenizi değiştirmek istemiyorsanız bu alanları boş bırakın.</p>
       </div>
     </Modal>
   );

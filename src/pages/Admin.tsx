@@ -10,14 +10,11 @@ import { backend, type AcademicRow, type Stats } from "../lib/backend";
 import { useAuth } from "../lib/auth";
 import { formatBytes, formatDate } from "../lib/format";
 import { displayName, type AcademicProfile } from "../lib/types";
+import { generatePassword } from "../lib/config";
 
 const STORAGE_LIMIT = 10 * 1024 ** 3;
 
-function genPassword() {
-  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const buf = crypto.getRandomValues(new Uint8Array(10));
-  return Array.from(buf, (b) => chars[b % chars.length]).join("");
-}
+const genPassword = () => generatePassword();
 
 export default function Admin() {
   const { me: user, setMe } = useAuth();

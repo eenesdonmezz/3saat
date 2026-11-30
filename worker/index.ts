@@ -11,7 +11,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Env, SessionUser } from "./env";
-import { DUMMY_HASH, hashPassword, hmacHex, randomSixDigits, tempPassword, uuid, verifyPassword } from "./crypto";
+import { DUMMY_HASH, hashPassword, hmacHex, randomSixDigits, uuid, verifyPassword } from "./crypto";
 import { type AppEnv, type Ctx, HttpError, body, clientKey, createSession, destroySession, loadUser, requireAcademic, requireAdmin, requireUser, sameOrigin } from "./http";
 import {
   OWNER_DOWNLOAD_TTL_S,
@@ -32,9 +32,10 @@ import {
   LOGIN_ATTEMPT_WINDOW_MS,
   LOGIN_MAX_FAILED,
   MAX_FILE_BYTES,
-  MIN_PASSWORD_LENGTH,
   SHARE_DURATION_MS,
+  generatePassword,
   isAllowedEmail,
+  passwordProblem,
 } from "../shared/constants";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -63,7 +64,10 @@ app.notFound((c) => c.json({ error: "Bulunamadı.", code: "not_found" }, 404));
 const now = () => Date.now();
 
 const email = z.string().trim().toLowerCase().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Geçerli bir e-posta girin.");
-const password = z.string().min(MIN_PASSWORD_LENGTH, `Şifre en az ${MIN_PASSWORD_LENGTH} karakter olmalı.`).max(200);
+const password = z.string().superRefine((v, ctx) => {
+  const problem = passwordProblem(v);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
 const profile = z.object({
   title: z.enum(ACADEMIC_TITLES, { message: "Lütfen unvanınızı seçin." }),
   name: z.string().trim().min(3, "Ad Soyad en az 3 karakter olmalı.").max(100),
@@ -152,7 +156,7 @@ app.post("/auth/logout", async (c) => {
 app.post("/auth/register", async (c) => {
   const b = await body(c, profile.extend({ email, password }));
   if (!isAllowedEmail(b.email, c.env.ALLOWED_EMAIL_DOMAIN)) {
-    throw new HttpError(400, "domain", `Sadece @${c.env.ALLOWED_EMAIL_DOMAIN} uzantılı kurumsal e-posta ile kayıt olunabilir.`);
+    throw new HttpError(400, "domain", `Sadece @${c.env.ALLOWED_EMAIL_DOMAIN} uzantılı e-posta ile kayıt olunabilir.`);
   }
   // Kayıt spam'ine karşı: IP başına giriş sınırını paylaşır
   const key = await clientKey(c, "register");
@@ -433,7 +437,7 @@ admin.post("/academics/:id/status", async (c) => {
 /** E-posta servisi olmadığından yönetici geçici şifre üretir ve akademisyene iletir. */
 admin.post("/academics/:id/reset-password", async (c) => {
   const u = await academic(c, c.req.param("id"));
-  const pw = tempPassword();
+  const pw = generatePassword();
   await c.env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(pw), u.id).run();
   await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id).run();
   return c.json({ tempPassword: pw });
