@@ -159,7 +159,7 @@ function ownerByCode(code: string) {
 
 export const demoBackend: Backend = {
   demo: true,
-  config: async () => ({ allowedEmailDomain: DEMO_EMAIL_DOMAIN }),
+  config: async () => ({ allowedEmailDomain: DEMO_EMAIL_DOMAIN, archiveRetentionDays: 180 }),
 
   me: async () => {
     const u = db.users.find((x) => x.id === db.session);

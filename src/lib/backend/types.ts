@@ -63,7 +63,7 @@ export interface Stats {
 
 export interface Backend {
   readonly demo: boolean;
-  config(): Promise<{ allowedEmailDomain: string }>;
+  config(): Promise<{ allowedEmailDomain: string; archiveRetentionDays?: number }>;
 
   me(): Promise<Me | null>;
   login(email: string, password: string): Promise<Me>;

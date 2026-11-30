@@ -6,6 +6,8 @@ interface AuthState {
   me: Me | null;
   /** Kendi kendine kayıtta kabul edilen kurum e-posta alan adı */
   domain: string;
+  /** Arşivdeki dosyaların otomatik silinme süresi (gün), 0 = kapalı */
+  retentionDays: number;
   refresh: () => Promise<Me | null>;
   setMe: (m: Me | null) => void;
 }
@@ -15,6 +17,7 @@ const Ctx = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [domain, setDomain] = useState("");
+  const [retentionDays, setRetentionDays] = useState(0);
   const [ready, setReady] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -24,7 +27,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    Promise.all([backend.config().then((c) => setDomain(c.allowedEmailDomain)).catch(() => {}), refresh()]).finally(() => setReady(true));
+    Promise.all([backend.config().then((c) => {
+        setDomain(c.allowedEmailDomain);
+        setRetentionDays(c.archiveRetentionDays ?? 0);
+      }).catch(() => {}), refresh()]).finally(() => setReady(true));
   }, [refresh]);
 
   if (!ready) {
@@ -34,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <Ctx.Provider value={{ me, domain, refresh, setMe }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, domain, retentionDays, refresh, setMe }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

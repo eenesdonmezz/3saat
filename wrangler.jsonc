@@ -40,8 +40,8 @@
     "ALLOWED_EMAIL_DOMAIN": "*",
     // R2 kovasının adı (yukarıdaki bucket_name ile aynı)
     "R2_BUCKET_NAME": "3saat-dosyalar",
-    // Arşivdeki dosyaların otomatik silinmesi (gün). 0 = kapalı
-    "ARCHIVE_RETENTION_DAYS": "0"
+    // Arşivdeki dosyalar son paylaşımdan bu kadar gün sonra gece temizliğinde silinir. 0 = kapalı
+    "ARCHIVE_RETENTION_DAYS": "180"
   }
 
   // Gizli değişkenler (koda yazılmaz, `npx wrangler secret put AD` ile girilir):

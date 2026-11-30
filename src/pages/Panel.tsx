@@ -18,7 +18,7 @@ const isActive = (f: FileItem, now: number) => f.sharedAt !== null && now - f.sh
 const remainingMs = (f: FileItem, now: number) => (f.sharedAt === null ? 0 : f.sharedAt + SHARE_DURATION_MS - now);
 
 export default function Panel() {
-  const { me: user, setMe } = useAuth();
+  const { me: user, setMe, retentionDays } = useAuth();
   const [clockSkew, setClockSkew] = useState(0);
   const now = useNow() + clockSkew;
   const nav = useNavigate();
@@ -224,9 +224,10 @@ export default function Panel() {
             </ul>
           )
         ) : archive.length === 0 ? (
-          <EmptyState title={q ? "Sonuç yok" : "Arşiv boş"} text={q ? "Aramanızla eşleşen arşiv dosyası bulunamadı." : "Paylaşım süresi dolan dosyalar burada saklanır."} />
+          <EmptyState title={q ? "Sonuç yok" : "Arşiv boş"} text={q ? "Aramanızla eşleşen arşiv dosyası bulunamadı." : `Paylaşım süresi dolan dosyalar burada saklanır.${retentionDays > 0 ? ` Son paylaşımdan ${retentionDays} gün sonra otomatik silinir.` : ""}`} />
         ) : (
           <>
+            {retentionDays > 0 && <p className="mb-3 text-xs text-zinc-500">Arşivdeki dosyalar son paylaşımdan {retentionDays} gün sonra otomatik silinir. Saklamak istediğiniz dosyaları indirin ya da tekrar paylaşın.</p>}
             <ul className="card divide-y divide-zinc-100">
               {archive.map((f) => (
                 <li key={f.id} className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap sm:gap-4">

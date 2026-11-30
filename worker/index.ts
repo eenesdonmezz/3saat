@@ -126,7 +126,13 @@ app.get("/auth/me", async (c) => {
   return c.json({ user: { ...publicUser(u), code: code?.code ?? null } });
 });
 
-app.get("/config", (c) => c.json({ allowedEmailDomain: c.env.ALLOWED_EMAIL_DOMAIN, storageReady: storageReady(c.env) }));
+app.get("/config", (c) =>
+  c.json({
+    allowedEmailDomain: c.env.ALLOWED_EMAIL_DOMAIN,
+    storageReady: storageReady(c.env),
+    archiveRetentionDays: Math.max(0, Math.floor(Number(c.env.ARCHIVE_RETENTION_DAYS || "0")) || 0),
+  }),
+);
 
 app.post("/auth/login", async (c) => {
   const b = await body(c, z.object({ email, password: z.string().min(1).max(200) }));
