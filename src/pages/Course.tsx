@@ -6,7 +6,7 @@ import { useToast } from "../components/Toast";
 import { ApiError, backend, type PublicFile } from "../lib/backend";
 import { formatBytes } from "../lib/format";
 
-interface State { code: string; ownerName: string; ownerDepartment: string; files: PublicFile[] }
+interface State { code: string; courseName: string; ownerName: string; ownerDepartment: string; files: PublicFile[] }
 
 /** Öğrenci ekranı. Ders kodu URL'de değil, sadece sayfa durumunda tutulur. */
 export default function Course() {
@@ -71,9 +71,12 @@ export default function Course() {
       <main className="mx-auto max-w-2xl px-5 py-10 sm:py-14">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className="eyebrow">Öğretim üyesi</p>
-            <h1 className="mt-1 text-2xl font-semibold">{data.ownerName}</h1>
-            {data.ownerDepartment && <p className="text-sm text-zinc-500">{data.ownerDepartment}</p>}
+            <p className="eyebrow">Ders</p>
+            <h1 className="mt-1 text-2xl font-semibold">{data.courseName}</h1>
+            <p className="mt-1 text-sm text-zinc-500">
+              {data.ownerName}
+              {data.ownerDepartment && ` · ${data.ownerDepartment}`}
+            </p>
             <p className="mt-3 text-sm text-zinc-500">{data.files.length ? `${data.files.length} dosya paylaşılıyor` : "Şu anda paylaşım yok"}</p>
           </div>
           {data.files.length > 1 && (

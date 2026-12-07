@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ArrowRight, Lock } from "lucide-react";
 import { Header, Spinner } from "../components/ui";
 import { OtpInput } from "../components/OtpInput";
@@ -7,29 +7,76 @@ import { ApiError, backend } from "../lib/backend";
 import { formatRemaining } from "../lib/format";
 import { useNow } from "../lib/hooks";
 
+/** QR bağlantısı başarısız olunca ana sayfaya taşınan durum */
+interface JoinFailure { code?: string; error?: string; lockedUntil?: number }
+
 export default function Home() {
   const nav = useNavigate();
-  const [code, setCode] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+  const failed = (useLocation().state ?? {}) as JoinFailure;
+  // QR ile katılım: #/k/482791 adresi açılınca kod otomatik girilir
+  const { code: linkCode } = useParams();
+  const [code, setCode] = useState(failed.code ?? "");
+  const [loading, setLoading] = useState(!!linkCode);
+  const [error, setError] = useState<string | null>(failed.error ?? null);
+  const [lockedUntil, setLockedUntil] = useState<number | null>(failed.lockedUntil ?? null);
   const now = useNow();
   const locked = lockedUntil !== null && lockedUntil > now;
 
-  const submit = async (c = code) => {
-    if (c.length !== 6 || loading) return;
+  const join = async (c: string, fromLink: boolean) => {
     setLoading(true);
     setError(null);
     try {
       const res = await backend.studentFiles(c);
-      nav("/ders", { state: { code: c, ...res } });
+      // QR ile gelindiyse kod geçmişte kalmasın diye adres değiştirilir (replace)
+      nav("/ders", { state: { code: c, ...res }, replace: fromLink });
     } catch (e) {
-      if (e instanceof ApiError && e.code === "rate_limited") setLockedUntil(e.retryAt ?? Date.now() + 15 * 60_000);
-      else setError(e instanceof Error ? e.message : "Bir hata oluştu.");
+      const f: JoinFailure =
+        e instanceof ApiError && e.code === "rate_limited"
+          ? { lockedUntil: e.retryAt ?? Date.now() + 15 * 60_000 }
+          : { error: e instanceof Error ? e.message : "Bir hata oluştu.", code: c };
+      // "/" ve "/k/:code" aynı bileşeni kullanır; durum hem burada kurulur hem de olası yeniden yüklemeye karşı adrese taşınır
+      if (f.lockedUntil) setLockedUntil(f.lockedUntil);
+      else {
+        setError(f.error!);
+        setCode(c);
+      }
+      if (fromLink) nav("/", { replace: true, state: f });
     } finally {
       setLoading(false);
     }
   };
+
+  const submit = (c = code) => {
+    if (c.length !== 6 || loading) return;
+    join(c, false);
+  };
+
+  // Aynı bağlantı için bir kez denenir (StrictMode çift çalıştırma); ana sayfaya dönünce sıfırlanır ki yeni bir QR yine çalışsın
+  const autoJoined = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkCode) {
+      autoJoined.current = null;
+      return;
+    }
+    if (autoJoined.current === linkCode) return;
+    autoJoined.current = linkCode;
+    if (/^\d{6}$/.test(linkCode)) join(linkCode, true);
+    else {
+      const msg = "QR kod okunamadı. Ders kodunu elle girin.";
+      setError(msg);
+      setLoading(false);
+      nav("/", { replace: true, state: { error: msg } satisfies JoinFailure });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkCode]);
+
+  if (linkCode) {
+    return (
+      <div className="grid min-h-screen place-items-center">
+        <p className="flex items-center gap-2 text-sm text-zinc-500"><Spinner /> Derse bağlanılıyor</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen">

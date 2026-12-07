@@ -1,4 +1,4 @@
-export { SHARE_DURATION_MS, MAX_FILE_BYTES } from "../../shared/constants";
+export { SHARE_DURATION_MS, MAX_FILE_BYTES, COURSE_NAME_MAX } from "../../shared/constants";
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

@@ -9,17 +9,19 @@ Akademisyenlerin ders materyallerini 6 haneli bir **ders kodu** ile öğrenciler
 ## Özellikler
 
 **Öğrenci (hesapsız)**
-- Ana sayfada 6 haneli ders kodunu girer ("Ders Koduyla Katıl").
-- Akademisyenin şu anda paylaştığı dosyaları görür, tek tek ya da topluca indirir.
+- Ana sayfada dersin 6 haneli kodunu girer ("Ders Koduyla Katıl") ya da projeksiyondaki QR kodu telefonuyla okutur.
+- Sadece o derse şu anda paylaşılan dosyaları görür, tek tek ya da topluca indirir.
 - Kalan süreyi görmez; süresi dolan dosya listeden kendiliğinden düşer.
 
 **Akademisyen**
 - İki yolla hesap: kurum e-postasıyla kendi kaydı (yönetici onayından sonra açılır) ya da yöneticinin eklemesi.
 - Kayıt bilgileri: unvan (Prof. Dr., Doç. Dr., Dr. Öğr. Üyesi, Öğr. Gör., Öğr. Gör. Dr., Arş. Gör., Arş. Gör. Dr.), ad soyad, kurumsal e-posta, fakülte/yüksekokul, bölüm, şifre.
-- Kendine ait sabit, benzersiz 6 haneli ders kodu; tek tıkla kopyalama ve yenileme (eski kod anında geçersiz olur).
+- Birden çok ders (en fazla 30). Her dersin kendi sabit, benzersiz 6 haneli kodu ve kendi dosyaları var; arka arkaya derslerde bir dersin dosyaları öbür dersin öğrencilerine görünmez.
+- Ders başına tam ekran **QR göster** (projeksiyon için), tek tıkla kopyalama ve kod yenileme (eski kod ve QR anında geçersiz olur). Ders adı değiştirme, ders silme.
+- Panel son açılan dersi hatırlar; ders sekmelerinde hangi derste paylaşım sürdüğü görünür.
 - Her tür dosya (Word, Excel, PowerPoint, PDF, görsel, zip, video…), sürükle-bırak, çoklu yükleme, ilerleme çubuğu, dosya başına 500 MB sınır.
 - Aktif dosyalarda canlı geri sayım, süre dolmadan "Durdur".
-- Arşiv: süresi dolan dosyalar silinmez; "Tekrar paylaş" (3 saat yeniden başlar), indir ya da kalıcı sil.
+- Arşiv (ders başına): süresi dolan dosyalar silinmez; "Tekrar paylaş" (3 saat yeniden başlar), "Başka bir derste paylaş", indir ya da kalıcı sil.
 - Hesap ayarları: unvan, ad, fakülte, bölüm ve şifre değişikliği.
 
 **Yönetici**
@@ -39,7 +41,7 @@ Akademisyenlerin ders materyallerini 6 haneli bir **ders kodu** ile öğrenciler
 | Akademisyen | `ayse@3saat.demo` | `demo1234` |
 | Yönetici | `admin@3saat.demo` | `demo1234` |
 
-Öğrenci olarak denemek için ana sayfada **482791** kodunu girin. Yeni kayıt denemek için `@universite.edu.tr` ile biten bir e-posta kullanın; kayıt yönetici panelinde onay bekler.
+Öğrenci olarak denemek için ana sayfada **482791** (Veri Yapıları) ya da **139057** (Algoritma Analizi) kodunu girin. Yeni kayıt denemek için `@universite.edu.tr` ile biten bir e-posta kullanın; kayıt yönetici panelinde onay bekler.
 
 ## Geliştirme
 

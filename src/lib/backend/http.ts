@@ -1,6 +1,6 @@
 /** Gerçek arka uç: aynı alan adındaki Cloudflare Worker API'si (/api). */
 import type { AcademicProfile } from "../types";
-import { ApiError, type AcademicRow, type Backend, type FileItem, type Me, type Stats, type StudentView, startDownload } from "./types";
+import { ApiError, type AcademicRow, type Backend, type Course, type FileItem, type Me, type Stats, type StudentView, startDownload } from "./types";
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -73,20 +73,28 @@ export const httpBackend: Backend = {
     await call("POST", "/me/password", { currentPassword, newPassword });
   },
 
-  regenerateCode: async () => (await call<{ code: string }>("POST", "/me/code/regenerate")).code,
+  courses: async () => (await call<{ courses: Course[] }>("GET", "/me/courses")).courses,
+  createCourse: async (name) => (await call<{ course: Course }>("POST", "/me/courses", { name })).course,
+  renameCourse: async (id, name) => (await call<{ course: Course }>("PATCH", `/me/courses/${id}`, { name })).course,
+  regenerateCourseCode: async (id) => (await call<{ course: Course }>("POST", `/me/courses/${id}/regenerate`)).course,
+  removeCourse: async (id) => {
+    await call("DELETE", `/me/courses/${id}`);
+  },
+
   myFiles: () => call<{ files: FileItem[]; serverTime: number }>("GET", "/me/files"),
-  upload: async (file, onProgress) => {
+  upload: async (courseId, file, onProgress) => {
     const init = await call<{ fileId: string; uploadUrl: string; headers: Record<string, string> }>("POST", "/me/files/upload-init", {
       name: file.name,
       size: file.size,
       mime: file.type || undefined,
+      courseId,
     });
     await putWithProgress(init.uploadUrl, file, init.headers, onProgress);
     await call("POST", `/me/files/${init.fileId}/complete`);
     onProgress(100);
   },
-  reshare: async (id) => {
-    await call("POST", `/me/files/${id}/reshare`);
+  reshare: async (id, courseId) => {
+    await call("POST", `/me/files/${id}/reshare`, courseId ? { courseId } : {});
   },
   stop: async (id) => {
     await call("POST", `/me/files/${id}/stop`);

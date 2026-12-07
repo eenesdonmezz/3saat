@@ -17,6 +17,7 @@ export default function App() {
         {backend.demo && <DemoBanner />}
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/k/:code" element={<Home />} />
           <Route path="/ders" element={<Course />} />
           <Route path="/giris" element={<Login />} />
           <Route path="/kayit" element={<Register />} />

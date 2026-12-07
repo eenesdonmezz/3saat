@@ -15,11 +15,19 @@ export interface Me {
   name: string;
   faculty: string;
   department: string;
-  code: string | null;
+}
+
+/** Akademisyenin bir dersi. Her dersin kendi 6 haneli kodu vardır. */
+export interface Course {
+  id: string;
+  name: string;
+  code: string;
+  createdAt: number;
 }
 
 export interface FileItem {
   id: string;
+  courseId: string | null;
   name: string;
   size: number;
   mime: string;
@@ -35,6 +43,7 @@ export interface PublicFile {
 }
 
 export interface StudentView {
+  courseName: string;
   ownerName: string;
   ownerDepartment: string;
   files: PublicFile[];
@@ -72,10 +81,18 @@ export interface Backend {
   updateProfile(p: Omit<AcademicProfile, "email">): Promise<void>;
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
 
-  regenerateCode(): Promise<string>;
+  courses(): Promise<Course[]>;
+  createCourse(name: string): Promise<Course>;
+  renameCourse(id: string, name: string): Promise<Course>;
+  /** Yeni kod üretir; eski kod anında geçersiz olur */
+  regenerateCourseCode(id: string): Promise<Course>;
+  /** Dersi ve tüm dosyalarını kalıcı siler */
+  removeCourse(id: string): Promise<void>;
+
   myFiles(): Promise<{ files: FileItem[]; serverTime: number }>;
-  upload(file: File, onProgress: (pct: number) => void): Promise<void>;
-  reshare(id: string): Promise<void>;
+  upload(courseId: string, file: File, onProgress: (pct: number) => void): Promise<void>;
+  /** 3 saati yeniden başlatır; courseId verilirse dosya o derse taşınır */
+  reshare(id: string, courseId?: string): Promise<void>;
   stop(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   downloadOwn(id: string): Promise<void>;

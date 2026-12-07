@@ -6,6 +6,10 @@ export const SHARE_DURATION_MS = 3 * 60 * 60 * 1000;
 /** Tek dosya için en büyük boyut */
 export const MAX_FILE_BYTES = 500 * 1024 * 1024;
 
+/** Bir akademisyenin açabileceği en fazla ders sayısı ve ders adı uzunluğu */
+export const MAX_COURSES = 30;
+export const COURSE_NAME_MAX = 80;
+
 export const ACADEMIC_TITLES = ["Prof. Dr.", "Doç. Dr.", "Dr. Öğr. Üyesi", "Öğr. Gör.", "Öğr. Gör. Dr.", "Arş. Gör.", "Arş. Gör. Dr."] as const;
 export type AcademicTitle = (typeof ACADEMIC_TITLES)[number];
 

@@ -2,7 +2,7 @@
  * 3Saat API (Cloudflare Worker).
  *
  * /api/auth/*     giriş, kayıt, çıkış, oturum
- * /api/me/*       akademisyenin kendi hesabı, ders kodu, dosyaları
+ * /api/me/*       akademisyenin kendi hesabı, dersleri (her dersin kodu), dosyaları
  * /api/student/*  hesapsız öğrenci erişimi (ders kodu ile)
  * /api/admin/*    yönetici işlemleri
  *
@@ -29,8 +29,10 @@ import {
   ACADEMIC_TITLES,
   CODE_ATTEMPT_WINDOW_MS,
   CODE_MAX_FAILED,
+  COURSE_NAME_MAX,
   LOGIN_ATTEMPT_WINDOW_MS,
   LOGIN_MAX_FAILED,
+  MAX_COURSES,
   MAX_FILE_BYTES,
   SHARE_DURATION_MS,
   generatePassword,
@@ -83,20 +85,38 @@ function publicUser(u: SessionUser) {
 async function uniqueCode(env: Env): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const code = randomSixDigits();
-    const taken = await env.DB.prepare("SELECT 1 FROM course_codes WHERE code = ?").bind(code).first();
+    const taken = await env.DB.prepare("SELECT 1 FROM courses WHERE code = ?").bind(code).first();
     if (!taken) return code;
   }
   throw new Error("Benzersiz kod üretilemedi");
 }
 
-async function assignCode(env: Env, ownerId: string) {
-  const code = await uniqueCode(env);
-  await env.DB.prepare(
-    "INSERT INTO course_codes (owner_id, code, updated_at) VALUES (?, ?, ?) ON CONFLICT(owner_id) DO UPDATE SET code = excluded.code, updated_at = excluded.updated_at",
-  )
-    .bind(ownerId, code, now())
-    .run();
-  return code;
+const isUniqueViolation = (e: unknown) => String(e).includes("UNIQUE");
+
+interface CourseRow {
+  id: string;
+  owner_id: string;
+  name: string;
+  code: string;
+  created_at: number;
+}
+
+const courseOut = (r: CourseRow) => ({ id: r.id, name: r.name, code: r.code, createdAt: r.created_at });
+
+/** Benzersiz kodla yeni bir ders açar. İki istek aynı kodu yakalarsa yeniden dener. */
+async function createCourse(env: Env, ownerId: string, name: string): Promise<CourseRow> {
+  for (let i = 0; i < 3; i++) {
+    const row: CourseRow = { id: uuid(), owner_id: ownerId, name, code: await uniqueCode(env), created_at: now() };
+    try {
+      await env.DB.prepare("INSERT INTO courses (id, owner_id, name, code, created_at, code_updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(row.id, row.owner_id, row.name, row.code, row.created_at, row.created_at)
+        .run();
+      return row;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+    }
+  }
+  throw new Error("Benzersiz kod üretilemedi");
 }
 
 /** Penceredeki hatalı deneme sayısı sınırı aştıysa 429 döner. */
@@ -122,8 +142,7 @@ async function recordAttempt(env: Env, kind: "code" | "login", key: string, succ
 app.get("/auth/me", async (c) => {
   const u = await loadUser(c);
   if (!u) return c.json({ user: null });
-  const code = u.role === "academic" && u.status === "active" ? await c.env.DB.prepare("SELECT code FROM course_codes WHERE owner_id = ?").bind(u.id).first<{ code: string }>() : null;
-  return c.json({ user: { ...publicUser(u), code: code?.code ?? null } });
+  return c.json({ user: publicUser(u) });
 });
 
 app.get("/config", (c) =>
@@ -206,13 +225,71 @@ me.post("/password", async (c) => {
   return c.json({ ok: true });
 });
 
-me.use("/code/*", requireAcademic);
+me.use("/courses/*", requireAcademic);
+me.use("/courses", requireAcademic);
 me.use("/files/*", requireAcademic);
 me.use("/files", requireAcademic);
 
-me.post("/code/regenerate", async (c) => {
-  const code = await assignCode(c.env, c.get("user").id);
-  return c.json({ code });
+const courseName = z
+  .string()
+  .max(500)
+  .transform((s) => s.normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim())
+  .pipe(z.string().min(1, "Ders adı gerekli.").max(COURSE_NAME_MAX, `Ders adı en fazla ${COURSE_NAME_MAX} karakter olabilir.`));
+
+async function ownCourse(c: Ctx, courseId: string) {
+  if (!id.safeParse(courseId).success) throw new HttpError(404, "not_found", "Ders bulunamadı.");
+  const r = await c.env.DB.prepare("SELECT id, owner_id, name, code, created_at FROM courses WHERE id = ? AND owner_id = ?").bind(courseId, c.get("user").id).first<CourseRow>();
+  if (!r) throw new HttpError(404, "not_found", "Ders bulunamadı.");
+  return r;
+}
+
+me.get("/courses", async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT id, owner_id, name, code, created_at FROM courses WHERE owner_id = ? ORDER BY created_at, name")
+    .bind(c.get("user").id)
+    .all<CourseRow>();
+  return c.json({ courses: results.map(courseOut) });
+});
+
+me.post("/courses", async (c) => {
+  const b = await body(c, z.object({ name: courseName }));
+  const u = c.get("user");
+  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM courses WHERE owner_id = ?").bind(u.id).first<{ n: number }>();
+  if ((n?.n ?? 0) >= MAX_COURSES) throw new HttpError(400, "limit", `En fazla ${MAX_COURSES} ders açabilirsiniz.`);
+  return c.json({ course: courseOut(await createCourse(c.env, u.id, b.name)) });
+});
+
+me.patch("/courses/:id", async (c) => {
+  const course = await ownCourse(c, c.req.param("id"));
+  const b = await body(c, z.object({ name: courseName }));
+  await c.env.DB.prepare("UPDATE courses SET name = ? WHERE id = ?").bind(b.name, course.id).run();
+  return c.json({ course: courseOut({ ...course, name: b.name }) });
+});
+
+/** Yeni kod: eski kod (ve eski QR) anında geçersiz olur. */
+me.post("/courses/:id/regenerate", async (c) => {
+  const course = await ownCourse(c, c.req.param("id"));
+  for (let i = 0; i < 3; i++) {
+    const code = await uniqueCode(c.env);
+    try {
+      await c.env.DB.prepare("UPDATE courses SET code = ?, code_updated_at = ? WHERE id = ?").bind(code, now(), course.id).run();
+      return c.json({ course: courseOut({ ...course, code }) });
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+    }
+  }
+  throw new Error("Benzersiz kod üretilemedi");
+});
+
+/** Dersi ve ona ait tüm dosyaları (arşiv dahil) kalıcı olarak siler. */
+me.delete("/courses/:id", async (c) => {
+  const course = await ownCourse(c, c.req.param("id"));
+  const { results } = await c.env.DB.prepare("SELECT r2_key FROM files WHERE course_id = ? AND owner_id = ?").bind(course.id, course.owner_id).all<{ r2_key: string }>();
+  await deleteObjects(c.env, results.map((r) => r.r2_key));
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM files WHERE course_id = ? AND owner_id = ?").bind(course.id, course.owner_id),
+    c.env.DB.prepare("DELETE FROM courses WHERE id = ?").bind(course.id),
+  ]);
+  return c.json({ ok: true });
 });
 
 interface FileRow {
@@ -224,9 +301,10 @@ interface FileRow {
   created_at: number;
   r2_key: string;
   owner_id: string;
+  course_id: string | null;
 }
 
-const fileOut = (f: FileRow) => ({ id: f.id, name: f.original_name, size: f.size_bytes, mime: f.mime_type, sharedAt: f.shared_at, uploadedAt: f.created_at });
+const fileOut = (f: FileRow) => ({ id: f.id, courseId: f.course_id, name: f.original_name, size: f.size_bytes, mime: f.mime_type, sharedAt: f.shared_at, uploadedAt: f.created_at });
 
 me.get("/files", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT * FROM files WHERE owner_id = ? AND status = 'ready' ORDER BY COALESCE(shared_at, created_at) DESC")
@@ -249,18 +327,20 @@ me.post("/files/upload-init", async (c) => {
       name: z.string().min(1).max(255),
       size: z.number().int().positive(),
       mime: z.string().max(200).optional(),
+      courseId: z.string().max(64),
     }),
   );
   if (b.size > MAX_FILE_BYTES) throw new HttpError(413, "too_large", "Dosya 500 MB sınırını aşıyor.");
   const u = c.get("user");
+  const course = await ownCourse(c, b.courseId);
   const fileId = uuid();
   const key = `${u.id}/${fileId}`;
   const mime = b.mime && /^[\w.+-]+\/[\w.+-]+$/.test(b.mime) ? b.mime : "application/octet-stream";
   const upload = await presignUpload(c.env, new URL(c.req.url).origin, key, b.size, mime);
   await c.env.DB.prepare(
-    "INSERT INTO files (id, owner_id, original_name, r2_key, size_bytes, mime_type, status, shared_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, ?)",
+    "INSERT INTO files (id, owner_id, course_id, original_name, r2_key, size_bytes, mime_type, status, shared_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?)",
   )
-    .bind(fileId, u.id, cleanName(b.name), key, b.size, mime, now())
+    .bind(fileId, u.id, course.id, cleanName(b.name), key, b.size, mime, now())
     .run();
   return c.json({ fileId, uploadUrl: upload.url, headers: upload.headers });
 });
@@ -286,11 +366,17 @@ me.post("/files/:id/complete", async (c) => {
   return c.json({ file: fileOut({ ...f, shared_at: t }) });
 });
 
+/** Tekrar paylaş: 3 saat yeniden başlar. courseId verilirse dosya o derse taşınarak paylaşılır. */
 me.post("/files/:id/reshare", async (c) => {
   const f = await ownFile(c, c.req.param("id"));
+  const raw = await c.req.json().catch(() => ({}));
+  const parsed = z.object({ courseId: z.string().max(64).optional() }).safeParse(raw ?? {});
+  if (!parsed.success) throw new HttpError(400, "invalid", "Geçersiz istek.");
+  const courseId = parsed.data.courseId ? (await ownCourse(c, parsed.data.courseId)).id : f.course_id;
+  if (!courseId) throw new HttpError(400, "course", "Önce bir ders seçin.");
   const t = now();
-  await c.env.DB.prepare("UPDATE files SET shared_at = ? WHERE id = ?").bind(t, f.id).run();
-  return c.json({ file: fileOut({ ...f, shared_at: t }) });
+  await c.env.DB.prepare("UPDATE files SET shared_at = ?, course_id = ? WHERE id = ?").bind(t, courseId, f.id).run();
+  return c.json({ file: fileOut({ ...f, shared_at: t, course_id: courseId }) });
 });
 
 me.post("/files/:id/stop", async (c) => {
@@ -320,44 +406,45 @@ app.route("/me", me);
 
 const codeSchema = z.string().regex(/^\d{6}$/, "Ders kodu 6 haneli olmalı.");
 
-async function ownerByCode(c: Ctx, code: string) {
+async function courseByCode(c: Ctx, code: string) {
   const key = await clientKey(c);
   await checkAttempts(c.env, "code", key, CODE_ATTEMPT_WINDOW_MS, CODE_MAX_FAILED);
-  const owner = await c.env.DB.prepare(
-    `SELECT u.id, u.title, u.name, u.department FROM course_codes cc
-       JOIN users u ON u.id = cc.owner_id
-      WHERE cc.code = ? AND u.status = 'active' AND u.role = 'academic'`,
+  const course = await c.env.DB.prepare(
+    `SELECT co.id, co.owner_id, co.name AS course_name, u.title, u.name, u.department FROM courses co
+       JOIN users u ON u.id = co.owner_id
+      WHERE co.code = ? AND u.status = 'active' AND u.role = 'academic'`,
   )
     .bind(code)
-    .first<{ id: string; title: string; name: string; department: string }>();
-  if (!owner) {
+    .first<{ id: string; owner_id: string; course_name: string; title: string; name: string; department: string }>();
+  if (!course) {
     await recordAttempt(c.env, "code", key, false);
     throw new HttpError(404, "not_found", "Ders kodu bulunamadı. Lütfen kontrol edip tekrar deneyin.");
   }
-  return owner;
+  return course;
 }
 
 app.post("/student/files", async (c) => {
   const b = await body(c, z.object({ code: codeSchema }));
-  const owner = await ownerByCode(c, b.code);
+  const course = await courseByCode(c, b.code);
   const { results } = await c.env.DB.prepare(
-    "SELECT id, original_name, size_bytes, mime_type FROM files WHERE owner_id = ? AND status = 'ready' AND shared_at > ? ORDER BY shared_at DESC",
+    "SELECT id, original_name, size_bytes, mime_type FROM files WHERE course_id = ? AND owner_id = ? AND status = 'ready' AND shared_at > ? ORDER BY shared_at DESC",
   )
-    .bind(owner.id, now() - SHARE_DURATION_MS)
+    .bind(course.id, course.owner_id, now() - SHARE_DURATION_MS)
     .all<{ id: string; original_name: string; size_bytes: number; mime_type: string }>();
-  // Öğrenciye sadece gerekenler: dosya adı, boyutu, türü ve akademisyenin unvanı/adı/bölümü
+  // Öğrenciye sadece gerekenler: ders adı, dosya adı, boyutu, türü ve akademisyenin unvanı/adı/bölümü
   return c.json({
-    ownerName: owner.title ? `${owner.title} ${owner.name}` : owner.name,
-    ownerDepartment: owner.department,
+    courseName: course.course_name,
+    ownerName: course.title ? `${course.title} ${course.name}` : course.name,
+    ownerDepartment: course.department,
     files: results.map((f) => ({ id: f.id, name: f.original_name, size: f.size_bytes, mime: f.mime_type })),
   });
 });
 
 app.post("/student/download", async (c) => {
   const b = await body(c, z.object({ code: codeSchema, fileId: id }));
-  const owner = await ownerByCode(c, b.code);
-  const f = await c.env.DB.prepare("SELECT r2_key, original_name, shared_at FROM files WHERE id = ? AND owner_id = ? AND status = 'ready'")
-    .bind(b.fileId, owner.id)
+  const course = await courseByCode(c, b.code);
+  const f = await c.env.DB.prepare("SELECT r2_key, original_name, shared_at FROM files WHERE id = ? AND course_id = ? AND owner_id = ? AND status = 'ready'")
+    .bind(b.fileId, course.id, course.owner_id)
     .first<{ r2_key: string; original_name: string; shared_at: number | null }>();
   if (!f) throw new HttpError(404, "not_found", "Dosya bulunamadı.");
   if (f.shared_at === null || f.shared_at <= now() - SHARE_DURATION_MS) throw new HttpError(404, "expired", "Bu dosyanın paylaşım süresi doldu.");
@@ -412,7 +499,6 @@ admin.post("/academics", async (c) => {
   )
     .bind(userId, b.email, await hashPassword(b.password), b.title, b.name, b.faculty, b.department, t, t)
     .run();
-  await assignCode(c.env, userId);
   return c.json({ ok: true, id: userId });
 });
 
@@ -427,7 +513,6 @@ admin.post("/academics/:id/approve", async (c) => {
   const u = await academic(c, c.req.param("id"));
   if (u.status !== "pending") throw new HttpError(409, "state", "Bu hesap onay beklemiyor.");
   await c.env.DB.prepare("UPDATE users SET status = 'active', approved_at = ? WHERE id = ?").bind(now(), u.id).run();
-  await assignCode(c.env, u.id);
   return c.json({ ok: true });
 });
 
@@ -456,7 +541,7 @@ admin.delete("/academics/:id", async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id),
     c.env.DB.prepare("DELETE FROM files WHERE owner_id = ?").bind(u.id),
-    c.env.DB.prepare("DELETE FROM course_codes WHERE owner_id = ?").bind(u.id),
+    c.env.DB.prepare("DELETE FROM courses WHERE owner_id = ?").bind(u.id),
     c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id),
   ]);
   return c.json({ ok: true });
